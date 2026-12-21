@@ -2,6 +2,8 @@
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { libraryStats, words as curatedWords, type WordEntry } from './words';
+import { useFavorites } from './use-favorites';
+import AccountPanel from './account-panel';
 
 type Mode = 'card' | 'list';
 type Filter = '全部' | '口语高频' | 'IELTS' | '已收藏';
@@ -22,7 +24,8 @@ export default function Home() {
   const [selected, setSelected] = useState(curatedWords[0].word);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [known, setKnown] = useState<string[]>([]);
-  const [saved, setSaved] = useState<string[]>([]);
+  const favorites = useFavorites();
+  const { saved } = favorites;
   const [loadingLibrary, setLoadingLibrary] = useState(true);
   const [libraryIncomplete, setLibraryIncomplete] = useState(false);
   const [listPage, setListPage] = useState(0);
@@ -37,7 +40,6 @@ export default function Home() {
     setTheme(nextTheme);
     document.documentElement.dataset.theme = nextTheme;
     setKnown(JSON.parse(localStorage.getItem('lexiflow-known') ?? '[]'));
-    setSaved(JSON.parse(localStorage.getItem('lexiflow-saved') ?? '[]'));
     const fromUrl = new URLSearchParams(window.location.search).get('word');
     const pageVersion = new URLSearchParams(window.location.search).get('v') ?? 'mobile-chunks-v1';
     const dataRoot = new URL('data/words-basic/', window.location.href);
@@ -205,9 +207,7 @@ export default function Home() {
   }
 
   function toggleSaved(word: string) {
-    const next = saved.includes(word) ? saved.filter((item) => item !== word) : [...saved, word];
-    setSaved(next);
-    localStorage.setItem('lexiflow-saved', JSON.stringify(next));
+    favorites.toggle(word);
   }
 
   function markKnown() {
@@ -254,6 +254,8 @@ export default function Home() {
           <button className="icon-button" onClick={switchTheme} aria-label="切换黑白背景">{theme === 'light' ? '☾' : '☀'}</button>
         </div>
       </header>
+
+      <AccountPanel {...favorites} />
 
       <section className="toolbar" aria-label="词库筛选">
         <div className="filter-tabs">

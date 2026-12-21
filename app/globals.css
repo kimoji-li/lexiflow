@@ -1,5 +1,21 @@
 @import 'tailwindcss';
 
+.account-panel { max-width: 1180px; margin: 16px auto; padding: 0 24px; color: var(--ink); font-size: 14px; }
+.account-panel summary { cursor: pointer; padding: 14px 0; line-height: 1.7; }
+.account-panel summary span { display: inline-block; margin-left: 18px; color: var(--muted); }
+.account-content { padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.account-content p { margin: 0 0 16px; line-height: 1.7; }
+.account-form, .account-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 16px 0; }
+.account-form label { display: grid; gap: 8px; flex: 1 1 200px; }
+.account-form input { width: 100%; min-width: 0; border: 1px solid var(--line); padding: 12px; border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 16px; }
+.account-content button { min-height: 44px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); color: var(--ink); cursor: pointer; font-size: 14px; }
+.account-content button[type=submit] { background: var(--ink); color: var(--paper); }
+.account-content button:disabled { opacity: .5; cursor: wait; }
+.account-message { color: var(--accent); overflow-wrap: anywhere; }
+.account-controls span { overflow-wrap: anywhere; }
+.account-content small { color: var(--muted); line-height: 1.7; font-size: 13px; }
+@media (max-width: 600px) { .account-panel { padding: 0 16px; } .account-panel summary span { display: block; margin-left: 0; } .account-form > button { flex: 1 1 auto; } }
+
 :root {
   --paper: #f4f1ea; --surface: #fffdf8; --soft: #eeebe2; --ink: #171714;
   --muted: #74716a; --line: #dcd7cc; --accent: #ef6843; --accent-soft: #ffede5;
