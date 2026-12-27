@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { libraryStats, words as curatedWords, type WordEntry } from './words';
 import { useFavorites } from './use-favorites';
 import AccountPanel from './account-panel';
+import AiExplanation from './ai-explanation';
 
 type Mode = 'card' | 'list';
 type Filter = '全部' | '口语高频' | 'IELTS' | '已收藏';
@@ -22,6 +23,7 @@ export default function Home() {
   const [query, setQuery] = useState('');
   const [allWords, setAllWords] = useState<WordEntry[]>(curatedWords);
   const [selected, setSelected] = useState(curatedWords[0].word);
+  const [aiWord, setAiWord] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [known, setKnown] = useState<string[]>([]);
   const favorites = useFavorites();
@@ -85,7 +87,7 @@ export default function Home() {
         derivatives: item.derivatives ?? [],
       }));
       const combined = [
-        ...curatedWords,
+        ...curatedWords.map((item) => ({ ...item, rank: normalized.find((basic) => basic.word === item.word)?.rank })),
         ...normalized.filter((item) => !curatedSet.has(item.word)).slice(0, LIBRARY_SIZE - curatedWords.length),
       ];
       setAllWords(combined);
@@ -219,6 +221,7 @@ export default function Home() {
 
   function openWord(word: string) {
     setSelected(word);
+    setAiWord(word);
     setMode('card');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -315,11 +318,13 @@ export default function Home() {
 
               <div className="word-heading">
                 <div>
-                  <h2>{current.word}</h2>
+                  <h2><button type="button" className="word-ai-trigger" onClick={() => setAiWord(current.word)} aria-label={`查看${current.word}的AI深度讲解`}>{current.word}</button></h2>
                   <p>{current.ipa} · {current.part}</p>
                 </div>
                 <button className="sound-button" onClick={() => speak(current.word)} aria-label={`播放 ${current.word} 的美式发音`}>▶<small>US</small></button>
               </div>
+
+              <AiExplanation key={current.word} entry={current} autoOpen={aiWord === current.word} signedIn={!!favorites.user} />
 
               <div className="definition-block">
                 <span className="section-label">常用义</span>

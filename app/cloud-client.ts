@@ -8,9 +8,10 @@ type Database = { public: {
 
 // Publishable browser key. Authorization is enforced by database RLS.
 export const CLOUD_URL = 'https://hcwrzgdbnrwmsjbigmco.supabase.co';
+export const CLOUD_PUBLIC_KEY = 'sb_publishable_HrUmMs7hE2FCN9tj4tL4xw_ku14lM_4';
 let client: SupabaseClient<Database> | undefined;
 export function cloudClient() {
-  return client ??= createClient<Database>(CLOUD_URL, 'sb_publishable_HrUmMs7hE2FCN9tj4tL4xw_ku14lM_4', {
+  return client ??= createClient<Database>(CLOUD_URL, CLOUD_PUBLIC_KEY, {
     global: { fetch: async (input, init) => {
       const abort = new AbortController();
       const cancel = () => abort.abort();
