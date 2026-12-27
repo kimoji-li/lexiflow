@@ -88,7 +88,7 @@ export default function AiExplanation({ entry, autoOpen, signedIn }: { entry: Wo
         {result.content.sections.map((section, index) => <details key={`${section.title}-${index}`} open={expandAll || index === 0}>
           <summary>{section.title}</summary><p>{section.text}</p>
         </details>)}
-        <small className="ai-disclaimer">GLM-4.7-Flash 生成的学习辅助内容，可能有误；不代表词典审校或雅思官方结论。新讲解每天最多30个，缓存内容可重复查看。</small>
+        <small className="ai-disclaimer">{result.model === 'glm-4.6v-flash' ? 'GLM-4.6V-Flash' : 'GLM-4.7-Flash'} 生成，内容可能有误。每天可生成30个新讲解，已缓存的讲解可重复查看。</small>
       </>}
     </div>}
   </section>;

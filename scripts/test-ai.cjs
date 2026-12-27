@@ -14,12 +14,17 @@ vm.runInNewContext(source,{
     if(url.includes('/data/words-basic/01.json')) return Response.json([{word:'practical',rank:1905,meaning:'实用的',part:'adjective',ipa:'/test/'}]);
     if(url.endsWith('/rpc/lexiflow_ai_reserve')) { assert.equal(JSON.parse(init.body).p_user,'user-123'); return Response.json(mode==='cached'?{status:'cached',content}:mode==='busy'?{status:'busy'}:mode==='limit'?{status:'limit'}:{status:'generate',claim:'claim-123'}); }
     if(url==='https://open.bigmodel.cn/api/paas/v4/chat/completions') {
-      modelCalls++; const body=JSON.parse(init.body);assert.equal(body.model,'glm-4.7-flash');assert.equal(body.thinking.type,'disabled');
+      modelCalls++; const body=JSON.parse(init.body);assert.ok(['glm-4.7-flash','glm-4.6v-flash'].includes(body.model));assert.equal(body.thinking.type,'disabled');
       assert.equal(init.headers.Authorization,'Bearer model-private-fixture');
       if(mode==='provider-error') return Response.json({secret:'do not expose'},{status:429});
+      if(mode==='fallback') {
+        if(body.model==='glm-4.7-flash') return Response.json({error:{code:'1305'}},{status:429});
+        const headings=['核心含义与常用义','美式发音与词形','日常口语与整句翻译','搭配与口语短语','近义词反义词辨析','形近词与常见错误','雅思口语与写作','记忆与练习'];
+        return Response.json({choices:[{finish_reason:'stop',message:{content:content.summary+'\n'+headings.map(title=>'## '+title+'\n'+content.sections[0].text).join('\n')}}]});
+      }
       return Response.json({choices:[{finish_reason:mode==='truncated'?'length':'stop',message:{content:JSON.stringify(content)}}]});
     }
-    if(url.includes('/lexiflow_ai_cache?')) { if(init.method==='PATCH')patches++; return Response.json([]); }
+    if(url.includes('/lexiflow_ai_cache?')) { if(init.method==='PATCH') { patches++; return Response.json([{}]); } return Response.json([]); }
     throw Error('Unexpected test endpoint: '+url);
   }
 });
@@ -35,7 +40,8 @@ function request(body={word:'practical',rank:1905},token='valid-user',origin='ht
   mode='cached';r=await handler(request());assert.equal((await r.json()).cached,true);assert.equal(modelCalls,1);
   mode='busy';assert.equal((await handler(request())).status,409);
   mode='limit';assert.equal((await handler(request())).status,429);
-  mode='provider-error';r=await handler(request());assert.equal(r.status,503);assert.ok(!(await r.text()).includes('do not expose'));assert.equal(patches,1);
+  mode='provider-error';r=await handler(request());assert.equal(r.status,429);assert.ok(!(await r.text()).includes('do not expose'));assert.equal(patches,1);
   mode='truncated';assert.equal((await handler(request())).status,503);assert.equal(patches,1);
+  mode='fallback';r=await handler(request());assert.equal(r.status,200);const fallback=await r.json();assert.equal(fallback.model,'glm-4.6v-flash');assert.equal(fallback.content.sections.length,8);assert.equal(patches,2);
   console.log('PASS: login required, invalid tokens blocked, origins and words validated, free model pinned, cache hit, quota/busy responses, truncation and secret-safe errors');
 })().catch(e=>{console.error(e);process.exitCode=1;});
