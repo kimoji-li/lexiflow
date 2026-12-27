@@ -24,6 +24,7 @@ export default function Home() {
   const [allWords, setAllWords] = useState<WordEntry[]>(curatedWords);
   const [selected, setSelected] = useState(curatedWords[0].word);
   const [aiWord, setAiWord] = useState<string | null>(null);
+  const [expandedWord, setExpandedWord] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [known, setKnown] = useState<string[]>([]);
   const favorites = useFavorites();
@@ -147,6 +148,7 @@ export default function Home() {
 
   useEffect(() => {
     setListPage(0);
+    setExpandedWord(null);
     setListJump('');
     setJumpedSequence(null);
   }, [filter, query, mode]);
@@ -212,18 +214,15 @@ export default function Home() {
     favorites.toggle(word);
   }
 
-  function markKnown() {
-    const next = known.includes(current.word) ? known : [...known, current.word];
+  function markWordKnown(word: string) {
+    const next = known.includes(word) ? known : [...known, word];
     setKnown(next);
     localStorage.setItem('lexiflow-known', JSON.stringify(next));
-    move(1);
   }
 
-  function openWord(word: string) {
-    setSelected(word);
-    setAiWord(word);
-    setMode('card');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  function markKnown() {
+    markWordKnown(current.word);
+    move(1);
   }
 
   function jumpToSequence(event: FormEvent<HTMLFormElement>) {
@@ -231,84 +230,21 @@ export default function Home() {
     const requested = Number.parseInt(listJump, 10);
     if (!Number.isFinite(requested) || !visibleWords.length) return;
     const target = Math.min(visibleWords.length, Math.max(1, requested));
+    setExpandedWord(null);
     setListJump(String(target));
     setListPage(Math.floor((target - 1) / LIST_PAGE_SIZE));
     setJumpedSequence(target);
   }
 
   function changeListPage(page: number) {
+    setExpandedWord(null);
     setListPage(Math.min(listPageCount - 1, Math.max(0, page)));
     setJumpedSequence(null);
     requestAnimationFrame(() => document.getElementById('list-tools')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
-  return (
-    <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#main" aria-label="词流首页">
-          <span className="brand-mark">L</span><span>词流</span><small>LEXIFLOW</small>
-        </a>
-        <div className="daily-progress" aria-label={`今日已学 ${known.length} 个，目标 30 个`}>
-          <span>今日</span><strong>{known.length}</strong><span>/ 30</span>
-          <i><b style={{ width: `${Math.min(100, known.length / 30 * 100)}%` }} /></i>
-        </div>
-        <div className="header-actions">
-          <button className="header-link" onClick={() => setFilter('已收藏')}>收藏 {saved.length}</button>
-          <button className="icon-button" onClick={switchTheme} aria-label="切换黑白背景">{theme === 'light' ? '☾' : '☀'}</button>
-        </div>
-      </header>
-
-      <AccountPanel {...favorites} />
-
-      <section className="toolbar" aria-label="词库筛选">
-        <div className="filter-tabs">
-          {(['全部', '口语高频', 'IELTS', '已收藏'] as Filter[]).map((item) => (
-            <button key={item} className={filter === item ? 'active' : ''} onClick={() => setFilter(item)}>{item}</button>
-          ))}
-        </div>
-        <label className="search-box">
-          <span>⌕</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="查单词、中文或短语" aria-label="搜索单词" />
-          {query && <button onClick={() => setQuery('')} aria-label="清空搜索">×</button>}
-        </label>
-      </section>
-
-      <section id="main" className="study-wrap">
-        <div className="study-meta">
-          <div>
-            <span className="eyebrow">{
-              loadingLibrary
-                ? `正在载入词库 · ${allWords.length.toLocaleString()} / ${LIBRARY_SIZE.toLocaleString()}`
-                : libraryIncomplete
-                  ? `已载入 ${allWords.length.toLocaleString()} / ${LIBRARY_SIZE.toLocaleString()} · 刷新可重试`
-                  : `${filter === '全部' ? 'DAILY WORDS' : filter.toUpperCase()} · ${visibleWords.length} WORDS`
-            }</span>
-            <h1>{mode === 'card' ? '今天继续，把好词用进对话里。' : '一眼多看，快速建立词义连接。'}</h1>
-          </div>
-          <div className="mode-switch" aria-label="背诵模式">
-            <button className={mode === 'card' ? 'active' : ''} onClick={() => setMode('card')}>▣ 单词卡</button>
-            <button className={mode === 'list' ? 'active' : ''} onClick={() => setMode('list')}>☷ 高效速览</button>
-          </div>
-        </div>
-
-        {!visibleWords.length ? (
-          <div className="empty-state">
-            <strong>没有找到匹配的词</strong>
-            <p>换一个关键词，或回到全部词库。</p>
-            <button onClick={() => { setQuery(''); setFilter('全部'); }}>查看全部</button>
-          </div>
-        ) : mode === 'card' ? (
-          <>
-            <article
-              className="word-card"
-              onTouchStart={(event) => { touchStart.current = event.touches[0].clientX; }}
-              onTouchEnd={(event) => {
-                if (touchStart.current === null) return;
-                const distance = event.changedTouches[0].clientX - touchStart.current;
-                if (Math.abs(distance) > 70) move(distance < 0 ? 1 : -1);
-                touchStart.current = null;
-              }}
-            >
+  function renderWordContent(current: WordEntry, position: number, inline = false) {
+    return <>
               <div className="card-topline">
                 <div className="chips">{current.tags.map((tag) => <span key={tag}>{tag}</span>)}{current.basic && <span>基础词条</span>}<span>{current.level}</span></div>
                 <button className={`text-button ${saved.includes(current.word) ? 'is-saved' : ''}`} onClick={() => toggleSaved(current.word)}>
@@ -464,7 +400,78 @@ export default function Home() {
                 </>
               )}
 
-              <div className="card-foot"><span>{known.includes(current.word) ? '✓ 今天已记过' : '左右滑动也可切换'}</span><strong>{currentIndex + 1} / {visibleWords.length}</strong></div>
+              <div className="card-foot"><span>{known.includes(current.word) ? '✓ 今天已记过' : inline ? '点击上方单词收起' : '左右滑动也可切换'}</span><strong>{position + 1} / {visibleWords.length}</strong></div>
+    </>;
+  }
+
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <a className="brand" href="#main" aria-label="词流首页">
+          <span className="brand-mark">L</span><span>词流</span><small>LEXIFLOW</small>
+        </a>
+        <div className="daily-progress" aria-label={`今日已学 ${known.length} 个，目标 30 个`}>
+          <span>今日</span><strong>{known.length}</strong><span>/ 30</span>
+          <i><b style={{ width: `${Math.min(100, known.length / 30 * 100)}%` }} /></i>
+        </div>
+        <div className="header-actions">
+          <button className="header-link" onClick={() => setFilter('已收藏')}>收藏 {saved.length}</button>
+          <button className="icon-button" onClick={switchTheme} aria-label="切换黑白背景">{theme === 'light' ? '☾' : '☀'}</button>
+        </div>
+      </header>
+
+      <AccountPanel {...favorites} />
+
+      <section className="toolbar" aria-label="词库筛选">
+        <div className="filter-tabs">
+          {(['全部', '口语高频', 'IELTS', '已收藏'] as Filter[]).map((item) => (
+            <button key={item} className={filter === item ? 'active' : ''} onClick={() => setFilter(item)}>{item}</button>
+          ))}
+        </div>
+        <label className="search-box">
+          <span>⌕</span>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="查单词、中文或短语" aria-label="搜索单词" />
+          {query && <button onClick={() => setQuery('')} aria-label="清空搜索">×</button>}
+        </label>
+      </section>
+
+      <section id="main" className="study-wrap">
+        <div className="study-meta">
+          <div>
+            <span className="eyebrow">{
+              loadingLibrary
+                ? `正在载入词库 · ${allWords.length.toLocaleString()} / ${LIBRARY_SIZE.toLocaleString()}`
+                : libraryIncomplete
+                  ? `已载入 ${allWords.length.toLocaleString()} / ${LIBRARY_SIZE.toLocaleString()} · 刷新可重试`
+                  : `${filter === '全部' ? 'DAILY WORDS' : filter.toUpperCase()} · ${visibleWords.length} WORDS`
+            }</span>
+            <h1>{mode === 'card' ? '今天继续，把好词用进对话里。' : '一眼多看，快速建立词义连接。'}</h1>
+          </div>
+          <div className="mode-switch" aria-label="背诵模式">
+            <button className={mode === 'card' ? 'active' : ''} onClick={() => setMode('card')}>▣ 单词卡</button>
+            <button className={mode === 'list' ? 'active' : ''} onClick={() => setMode('list')}>☷ 高效速览</button>
+          </div>
+        </div>
+
+        {!visibleWords.length ? (
+          <div className="empty-state">
+            <strong>没有找到匹配的词</strong>
+            <p>换一个关键词，或回到全部词库。</p>
+            <button onClick={() => { setQuery(''); setFilter('全部'); }}>查看全部</button>
+          </div>
+        ) : mode === 'card' ? (
+          <>
+            <article
+              className="word-card"
+              onTouchStart={(event) => { touchStart.current = event.touches[0].clientX; }}
+              onTouchEnd={(event) => {
+                if (touchStart.current === null) return;
+                const distance = event.changedTouches[0].clientX - touchStart.current;
+                if (Math.abs(distance) > 70) move(distance < 0 ? 1 : -1);
+                touchStart.current = null;
+              }}
+            >
+              {renderWordContent(current, currentIndex)}
             </article>
 
             <nav className="study-controls" aria-label="单词切换">
@@ -493,39 +500,30 @@ export default function Home() {
               </form>
               <span className="list-range">当前显示 {listStart + 1}–{listEnd} / {visibleWords.length}</span>
             </div>
-            <div className="list-head"><span>单词 / 音标</span><span>常用义与口语例句</span><span>词义连接</span><span>状态</span></div>
-            {visibleWords.slice(listStart, listEnd).map((item, index) => {
-              const sequence = listStart + index + 1;
-              return (
-              <article id={`word-row-${sequence}`} className={`word-row ${jumpedSequence === sequence ? 'is-jump-target' : ''}`} key={item.word}>
-                <div className="row-word">
-                  <b>{String(sequence).padStart(String(visibleWords.length).length, '0')}</b>
-                  <button onClick={() => openWord(item.word)}>{item.word}</button>
-                  <span>{item.ipa} · {item.level}</span>
-                </div>
-                <div className="row-meaning">
-                  <strong>{item.meaning}</strong>
-                  <p>{item.example || `使用频率 #${item.rank}`}</p>
-                  <small>{item.basic && item.enriched && item.spoken.length ? `整句中文：${item.spoken[0].meaning}` : item.basic && item.enriched ? '暂无筛选合格的中英对译例句' : item.basic ? `使用频率 #${item.rank} · 点击单词查看与朗读` : item.translation}</small>
-                </div>
-                <div className="row-links">
-                  {item.basic && item.part === 'adjective' && item.enriched ? (
-                    <><p><b>近</b>{item.synonyms.slice(0, 2).join(' · ') || '暂无可靠词'}</p><p><b>反</b>{item.antonyms.slice(0, 2).join(' · ') || '暂无可靠词'}</p></>
-                  ) : item.basic ? (
-                    <><p><b>级</b>{item.level}</p><p><b>类</b>{item.tags.join(' · ') || '母语扩展'}</p></>
-                  ) : (
-                    <><p><b>近</b>{item.synonyms.slice(0, 2).join(' · ')}</p><p><b>反</b>{item.antonyms.slice(0, 2).join(' · ')}</p><p><b>搭</b>{item.phrases[0]?.phrase}</p></>
-                  )}
-                  {item.ieltsUsage && <p><b>雅</b>{item.ieltsUsage.label}</p>}
-                </div>
-                <div className="row-actions">
-                  <button onClick={() => speak(item.word)} aria-label={`播放 ${item.word}`}>▶</button>
-                  <button className={saved.includes(item.word) ? 'is-saved' : ''} onClick={() => toggleSaved(item.word)} aria-label="收藏">{saved.includes(item.word) ? '♥' : '♡'}</button>
-                  <span className={known.includes(item.word) ? 'known' : ''}>{known.includes(item.word) ? '已学' : '待学'}</span>
-                </div>
-              </article>
-              );
-            })}
+            <p className="compact-list-hint">点击单词展开完整内容，再点一次收起</p>
+            <div className="compact-word-list">
+              {visibleWords.slice(listStart, listEnd).map((item, index) => {
+                const sequence = listStart + index + 1;
+                const expanded = expandedWord === item.word;
+                return <article id={`word-row-${sequence}`} className={`compact-word-row ${jumpedSequence === sequence ? 'is-jump-target' : ''} ${expanded ? 'is-expanded' : ''}`} key={item.word}>
+                  <button type="button" className="compact-word-toggle" aria-expanded={expanded} aria-controls={`word-detail-${sequence}`} onClick={() => {
+                    setExpandedWord(expanded ? null : item.word);
+                    setAiWord(null);
+                  }}>
+                    <span className="compact-sequence">{String(sequence).padStart(String(visibleWords.length).length, '0')}</span>
+                    <span>{item.word}</span>
+                  </button>
+                  {expanded && <div className="compact-word-detail" id={`word-detail-${sequence}`} role="region" aria-label={`${item.word}的完整内容`}>
+                    {renderWordContent(item, sequence - 1, true)}
+                    <button type="button" className="compact-close" onClick={() => markWordKnown(item.word)} disabled={known.includes(item.word)}>{known.includes(item.word) ? '已标记为认识' : '标记为认识'}</button>
+                    <button type="button" className="compact-close" onClick={() => {
+                      setExpandedWord(null);
+                      requestAnimationFrame(() => document.getElementById(`word-row-${sequence}`)?.scrollIntoView({ block: 'nearest' }));
+                    }}>收起 {item.word}</button>
+                  </div>}
+                </article>;
+              })}
+            </div>
             {listPageCount > 1 && (
               <nav className="list-pagination" aria-label="速览分页">
                 <button onClick={() => changeListPage(listPage - 1)} disabled={listPage === 0}>← 上一组</button>
