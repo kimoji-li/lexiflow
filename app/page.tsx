@@ -5,7 +5,7 @@ import { libraryStats, words as curatedWords, type WordEntry } from './words';
 import { useFavorites } from './use-favorites';
 import AccountPanel from './account-panel';
 import AiExplanation from './ai-explanation';
-import { SavedSpokenBatch, SpokenStudyCard } from './spoken-study';
+import { getSpokenStudy, SpokenStudyCard } from './spoken-study';
 
 type Mode = 'card' | 'list';
 type Filter = '全部' | '口语高频' | 'IELTS' | '已收藏';
@@ -245,6 +245,7 @@ export default function Home() {
   }
 
   function renderWordContent(current: WordEntry, position: number, inline = false) {
+    const study = getSpokenStudy(current.word);
     return <>
               <div className="card-topline">
                 <div className="chips">{current.tags.map((tag) => <span key={tag}>{tag}</span>)}{current.basic && <span>基础词条</span>}<span>{current.level}</span></div>
@@ -255,14 +256,22 @@ export default function Home() {
 
               <div className="word-heading">
                 <div>
-                  <h2><button type="button" className="word-ai-trigger" onClick={() => setAiWord(current.word)} aria-label={`查看${current.word}的AI深度讲解`}>{current.word}</button></h2>
+                  <h2><button type="button" className="word-ai-trigger" onClick={() => {
+                    if (study) {
+                      const explanation = document.getElementById('spoken-study');
+                      explanation?.focus({ preventScroll: true });
+                      explanation?.scrollIntoView({ block: 'start' });
+                    } else {
+                      setAiWord(current.word);
+                    }
+                  }} aria-label={`查看 ${current.word} 的${study ? '口语解释' : 'AI深度讲解'}`}>{current.word}</button></h2>
                   <p>{current.ipa} · {current.part}</p>
                 </div>
                 <button className="sound-button" onClick={() => speak(current.word)} aria-label={`播放 ${current.word} 的美式发音`}>▶<small>US</small></button>
               </div>
 
-              {(saved.includes(current.word) || current.word === 'enact') && <SpokenStudyCard key={`spoken-${current.word}`} entry={current} signedIn={!!favorites.user} />}
-              <AiExplanation key={current.word} entry={current} autoOpen={aiWord === current.word} signedIn={!!favorites.user} />
+              {study ? <SpokenStudyCard entry={current} study={study} />
+                : <AiExplanation key={current.word} entry={current} autoOpen={aiWord === current.word} signedIn={!!favorites.user} />}
 
               <div className="definition-block">
                 <span className="section-label">常用义</span>
@@ -455,7 +464,6 @@ export default function Home() {
           </div>
         </div>
 
-        {filter === '已收藏' && <SavedSpokenBatch key={`${favorites.user?.id ?? 'local'}:${saved.join(',')}`} entries={allWords.filter((entry) => saved.includes(entry.word))} savedCount={saved.length} ready={!loadingLibrary} accountId={favorites.user?.id ?? null} />}
 
         {!visibleWords.length ? (
           <div className="empty-state">
