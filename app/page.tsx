@@ -5,7 +5,7 @@ import { libraryStats, words as curatedWords, type WordEntry } from './words';
 import { useFavorites } from './use-favorites';
 import AccountPanel from './account-panel';
 import AiExplanation from './ai-explanation';
-import { getSpokenStudy, SpokenStudyCard } from './spoken-study';
+import { useSpokenStudy, SpokenStudyCard } from './spoken-study';
 
 type Mode = 'card' | 'list';
 type Filter = '全部' | '口语高频' | 'IELTS' | '已收藏';
@@ -146,6 +146,8 @@ export default function Home() {
 
   const currentIndex = Math.max(0, visibleWords.findIndex((item) => item.word === selected));
   const current = visibleWords[currentIndex] ?? allWords[0] ?? curatedWords[0];
+  const activeStudyWord = mode === 'card' ? current : visibleWords.find((entry) => entry.word === expandedWord);
+  const { study, loading: loadingStudy, failed: failedStudy, retry: retryStudy } = useSpokenStudy(activeStudyWord);
 
   useEffect(() => {
     setListPage(0);
@@ -245,7 +247,6 @@ export default function Home() {
   }
 
   function renderWordContent(current: WordEntry, position: number, inline = false) {
-    const study = getSpokenStudy(current.word);
     return <>
               <div className="card-topline">
                 <div className="chips">{current.tags.map((tag) => <span key={tag}>{tag}</span>)}{current.basic && <span>基础词条</span>}<span>{current.level}</span></div>
@@ -256,7 +257,7 @@ export default function Home() {
 
               <div className="word-heading">
                 <div>
-                  <h2><button type="button" className="word-ai-trigger" onClick={() => {
+                  <h2><button type="button" className="word-ai-trigger" disabled={loadingStudy || failedStudy} onClick={() => {
                     if (study) {
                       const explanation = document.getElementById('spoken-study');
                       explanation?.focus({ preventScroll: true });
@@ -264,14 +265,17 @@ export default function Home() {
                     } else {
                       setAiWord(current.word);
                     }
-                  }} aria-label={`查看 ${current.word} 的${study ? '口语解释' : 'AI深度讲解'}`}>{current.word}</button></h2>
+                  }} aria-label={`查看 ${current.word} 的${study || loadingStudy || failedStudy ? '口语解释' : 'AI深度讲解'}`}>{current.word}</button></h2>
                   <p>{current.ipa} · {current.part}</p>
                 </div>
                 <button className="sound-button" onClick={() => speak(current.word)} aria-label={`播放 ${current.word} 的美式发音`}>▶<small>US</small></button>
               </div>
 
-              {study ? <SpokenStudyCard entry={current} study={study} />
-                : <AiExplanation key={current.word} entry={current} autoOpen={aiWord === current.word} signedIn={!!favorites.user} />}
+              {study ? <SpokenStudyCard entry={current} study={study} /> : loadingStudy ? (
+                <p className="study-load-status" role="status">正在载入口语解释…</p>
+              ) : failedStudy ? (
+                <p className="study-load-status" role="status">暂时无法载入口语解释。<button type="button" onClick={retryStudy}>重试</button></p>
+              ) : <AiExplanation key={current.word} entry={current} autoOpen={aiWord === current.word} signedIn={!!favorites.user} />}
 
               <div className="definition-block">
                 <span className="section-label">常用义</span>
@@ -319,7 +323,7 @@ export default function Home() {
                           ))}
                         </div>
                       </section>
-                    ) : (
+                    ) : !study && (
                       <div className="basic-note no-example">
                         <span>暂无合格双语例句</span>
                         <p>公开句库中没有筛选到自然且完整的中英对译，本词不使用批量模板凑数。</p>
@@ -370,7 +374,7 @@ export default function Home() {
                 ) : (
                   <div className="basic-note">
                     <span>基础词条 · 使用频率 #{current.rank}</span>
-                    <p>当前提供核心词义、音标和美式朗读，适合快速浏览与自测。</p>
+                    {!study && <p>当前提供核心词义、音标和美式朗读，适合快速浏览与自测。</p>}
                   </div>
                 )
               ) : (

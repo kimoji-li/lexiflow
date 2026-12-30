@@ -1,23 +1,96 @@
+import { useEffect, useState } from 'react';
 import type { WordEntry } from './words';
 import studies from '../data/spoken-study.json';
 
-type Example = { en: string; zh: string };
+type SentenceCredit = [id: number, author: string];
+type Example = { en: string; zh: string; source?: {
+  english?: SentenceCredit;
+  chinese?: SentenceCredit;
+  wordnet?: boolean;
+  translated?: boolean;
+} };
 type SpokenStudy = {
   ipa?: string;
   frequency: string;
   context?: string;
-  uses: { sense: string; note: string; examples: Example[] }[];
+  uses: { sense: string; note: string; gloss?: string; examples: Example[] }[];
   alternatives: (Example & { phrase: string; when: string })[];
 };
 
 const entries: Readonly<Record<string, SpokenStudy>> = studies;
 
-export function getSpokenStudy(word: string): SpokenStudy | undefined {
+function getSpokenStudy(word: string): SpokenStudy | undefined {
   return Object.hasOwn(entries, word) ? entries[word] : undefined;
 }
 
+type StudyIndex = Readonly<Record<string, SpokenStudy>>;
+
+const rankStudyLoaders: Record<number, () => Promise<{ default: unknown }>> = {
+  9: () => import('../data/spoken-study-09.json'),
+  10: () => import('../data/spoken-study-10.json'),
+  11: () => import('../data/spoken-study-11.json'),
+};
+const rankStudies = new Map<number, Promise<StudyIndex>>();
+
+function loadRankStudies(group: number): Promise<StudyIndex> {
+  let request = rankStudies.get(group);
+  if (!request) {
+    request = rankStudyLoaders[group]().then(({ default: data }) => data as StudyIndex)
+      .catch((error: unknown) => {
+        rankStudies.delete(group);
+        throw error;
+      });
+    rankStudies.set(group, request);
+  }
+  return request;
+}
+
+export function useSpokenStudy(entry: WordEntry | undefined) {
+  const word = entry?.word;
+  const rank = entry?.rank;
+  const curated = word ? getSpokenStudy(word) : undefined;
+  const group = !curated && rank && rank >= 9000 && rank <= 12000 ? Math.min(11, Math.floor(rank / 1000)) : null;
+  const [loaded, setLoaded] = useState<{ group: number; index: StudyIndex | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (group === null) return;
+    let active = true;
+    void loadRankStudies(group).then(
+      (index) => { if (active) setLoaded({ group, index }); },
+      () => { if (active) setLoaded({ group, index: null }); },
+    );
+    return () => { active = false; };
+  }, [group, attempt]);
+
+  const index = loaded && loaded.group === group ? loaded.index : undefined;
+  return {
+    study: curated ?? (word && index && Object.hasOwn(index, word) ? index[word] : undefined),
+    loading: group !== null && index === undefined,
+    failed: group !== null && index === null,
+    retry: () => { setLoaded(null); setAttempt((value) => value + 1); },
+  };
+}
+
+function SentenceSource({ source }: { source: NonNullable<Example['source']> }) {
+  return <small className="study-source">
+    {source.english && <a href={`https://tatoeba.org/en/sentences/show/${source.english[0]}`} target="_blank" rel="noreferrer">Tatoeba 英文 · {source.english[1]}</a>}
+    {source.chinese && <a href={`https://tatoeba.org/en/sentences/show/${source.chinese[0]}`} target="_blank" rel="noreferrer">中文 · {source.chinese[1]}</a>}
+    {source.english && <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noreferrer">CC BY 2.0 FR</a>}
+    {source.wordnet && <WordNetSource />}
+    {source.translated && <a href="https://huggingface.co/Helsinki-NLP/opus-mt-en-zh" target="_blank" rel="noreferrer">中文由 OPUS-MT 预译</a>}
+  </small>;
+}
+
+function WordNetSource() {
+  return <a href="https://en-word.net/downloads" target="_blank" rel="noreferrer">Open English WordNet · CC BY 4.0</a>;
+}
+
 function BilingualExample({ example }: { example: Example }) {
-  return <div className="study-example"><span lang="en">{example.en}</span><span>{example.zh}</span></div>;
+  return <div className="study-example">
+    <span lang="en">{example.en}</span><span>{example.zh}</span>
+    {example.source && <SentenceSource source={example.source} />}
+  </div>;
 }
 
 export function SpokenStudyCard({ entry, study }: { entry: WordEntry; study: SpokenStudy }) {
@@ -28,7 +101,10 @@ export function SpokenStudyCard({ entry, study }: { entry: WordEntry; study: Spo
     <ol className="study-uses">
       {study.uses.map((use) => <li key={use.sense}>
         <p><strong>{use.sense}</strong> {use.note}</p>
-        <ol>{use.examples.map((example) => <li key={example.en}><BilingualExample example={example} /></li>)}</ol>
+        {use.gloss && <p><span lang="en">{use.gloss}</span> <small className="study-source"><WordNetSource /></small></p>}
+        {use.examples.length > 0 && <ol>
+          {use.examples.map((example) => <li key={example.en}><BilingualExample example={example} /></li>)}
+        </ol>}
       </li>)}
     </ol>
     {study.alternatives.length > 0 && <>

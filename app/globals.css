@@ -10,8 +10,13 @@
 .study-uses, .study-uses ol { list-style: decimal; padding-inline-start: 1.4em; }
 .study-uses > li { margin-bottom: 13px; }
 .study-uses ol > li { margin: 6px 0; }
-.study-example span { display: block; }
+.study-example > span { display: block; }
 .study-example [lang="en"] { font-weight: 600; }
+.study-source { color: var(--muted); font-size: .76rem; }
+.study-example .study-source { display: flex; flex-wrap: wrap; gap: 0 .55rem; }
+.study-source a, .study-load-status button { text-decoration: underline; text-underline-offset: 2px; }
+.study-load-status { color: var(--muted); margin: 0 0 24px; }
+.study-load-status button { margin-inline-start: .4rem; cursor: pointer; }
 .study-alternatives { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: start; }
 .study-alternatives th, .study-alternatives td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; text-align: start; }
 .study-alternatives thead th:nth-child(1) { width: 23%; }
