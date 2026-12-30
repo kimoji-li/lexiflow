@@ -29,6 +29,9 @@ const rankStudyLoaders: Record<number, () => Promise<{ default: unknown }>> = {
   9: () => import('../data/spoken-study-09.json'),
   10: () => import('../data/spoken-study-10.json'),
   11: () => import('../data/spoken-study-11.json'),
+  12: () => import('../data/spoken-study-12.json'),
+  13: () => import('../data/spoken-study-13.json'),
+  14: () => import('../data/spoken-study-14.json'),
 };
 const rankStudies = new Map<number, Promise<StudyIndex>>();
 
@@ -49,7 +52,10 @@ export function useSpokenStudy(entry: WordEntry | undefined) {
   const word = entry?.word;
   const rank = entry?.rank;
   const curated = word ? getSpokenStudy(word) : undefined;
-  const group = !curated && rank && rank >= 9000 && rank <= 12000 ? Math.min(11, Math.floor(rank / 1000)) : null;
+  const rankGroup = rank ? Math.floor(rank / 1000) : 0;
+  const group = !curated && rank && rank >= 9000 && rank <= 15000
+    ? (rank === 12000 ? 11 : Math.min(14, rankGroup))
+    : null;
   const [loaded, setLoaded] = useState<{ group: number; index: StudyIndex | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
