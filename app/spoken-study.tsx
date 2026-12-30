@@ -9,12 +9,13 @@ type Example = { en: string; zh: string; source?: {
   wordnet?: boolean;
   translated?: boolean;
 } };
+type Alternative = Example & { phrase: string; when: string };
 type SpokenStudy = {
   ipa?: string;
   frequency: string;
   context?: string;
   uses: { sense: string; note: string; gloss?: string; examples: Example[] }[];
-  alternatives: (Example & { phrase: string; when: string })[];
+  alternatives: Alternative[];
 };
 
 const entries: Readonly<Record<string, SpokenStudy>> = studies;
@@ -48,16 +49,32 @@ function loadRankStudies(group: number): Promise<StudyIndex> {
   return request;
 }
 
+type AlternativeIndex = Readonly<Record<string, { rows: Alternative[]; study?: SpokenStudy }>>;
+
+let alternativeRequest: Promise<AlternativeIndex> | undefined;
+
+function loadRankAlternatives() {
+  alternativeRequest ??= import('../data/spoken-alternatives-9000-15000.json')
+    .then(({ default: data }) => data as AlternativeIndex)
+    .catch((error: unknown) => {
+      alternativeRequest = undefined;
+      throw error;
+    });
+  return alternativeRequest;
+}
+
 export function useSpokenStudy(entry: WordEntry | undefined) {
   const word = entry?.word;
   const rank = entry?.rank;
   const curated = word ? getSpokenStudy(word) : undefined;
   const rankGroup = rank ? Math.floor(rank / 1000) : 0;
-  const group = !curated && rank && rank >= 9000 && rank <= 15000
+  const inRankRange = rank !== undefined && rank >= 9000 && rank <= 15000;
+  const group = !curated && inRankRange
     ? (rank === 12000 ? 11 : Math.min(14, rankGroup))
     : null;
   const [loaded, setLoaded] = useState<{ group: number; index: StudyIndex | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [alternatives, setAlternatives] = useState<AlternativeIndex | null>();
 
   useEffect(() => {
     if (group === null) return;
@@ -69,12 +86,30 @@ export function useSpokenStudy(entry: WordEntry | undefined) {
     return () => { active = false; };
   }, [group, attempt]);
 
+  useEffect(() => {
+    if (!inRankRange || alternatives !== undefined) return;
+    let active = true;
+    void loadRankAlternatives().then(
+      (data) => { if (active) setAlternatives(data); },
+      () => { if (active) setAlternatives(null); },
+    );
+    return () => { active = false; };
+  }, [inRankRange, alternatives, attempt]);
+
   const index = loaded && loaded.group === group ? loaded.index : undefined;
+  const added = inRankRange && word && alternatives && Object.hasOwn(alternatives, word)
+    ? alternatives[word]
+    : undefined;
+  const original = curated ?? (word && index && Object.hasOwn(index, word) ? index[word] : undefined) ?? added?.study;
   return {
-    study: curated ?? (word && index && Object.hasOwn(index, word) ? index[word] : undefined),
-    loading: group !== null && index === undefined,
+    study: original && added ? { ...original, alternatives: [...original.alternatives, ...added.rows] } : original,
+    loading: (group !== null && index === undefined) || (inRankRange && alternatives === undefined),
     failed: group !== null && index === null,
-    retry: () => { setLoaded(null); setAttempt((value) => value + 1); },
+    retry: () => {
+      setLoaded(null);
+      if (alternatives === null) setAlternatives(undefined);
+      setAttempt((value) => value + 1);
+    },
   };
 }
 
